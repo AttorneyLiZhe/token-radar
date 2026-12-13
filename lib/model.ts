@@ -151,6 +151,8 @@ export interface PeerStats {
 export interface ModelContext {
   global: PeerStats;
   byCategory: Map<string, PeerStats>;
+  /** The 90th-percentile ceiling every peer ratio is capped at before any statistic. */
+  ratioCap: number;
   medianAgeDays: number;
   asOf: string;
 }
@@ -198,6 +200,7 @@ export function buildModelContext(snapshot: Snapshot): ModelContext {
   return {
     global: globalStats,
     byCategory,
+    ratioCap: cap,
     medianAgeDays: quantile(ages, 0.5),
     asOf: snapshot.as_of,
   };
@@ -286,6 +289,13 @@ function gasBand(chain: string | undefined): { total: string; perTx: string } {
 
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
+/** A protocol's TVL as a person would say it in a plan: $2.75B, not $2,753,981,495. */
+function usdShort(n: number): string {
+  if (n >= 1_000_000_000) return `$${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  return usd(n);
+}
+
 type Archetype = 'vault' | 'dex' | 'perp' | 'lending' | 'rwa' | 'chain' | 'core';
 
 function archetypeOf(category: string | null): Archetype {
@@ -344,7 +354,7 @@ export function farmPlan(p: SnapshotProtocol, ageDays: number): FarmPlan {
 
   if (kind === 'vault') {
     steps.push(
-      `Deposit ${usd(size.lo)}-${usd(size.hi)} of the vault's base asset into ${p.name}'s flagship vault on ${chain}; at ${usd(p.tvl_usd)} of TVL this is a ${size.label} position that registers without moving the vault. Cost: one deposit at ${gas.perTx} gas. Time: 10 minutes.`,
+      `Deposit ${usd(size.lo)}-${usd(size.hi)} of the vault's base asset into ${p.name}'s flagship vault on ${chain}; at ${usdShort(p.tvl_usd)} of TVL this is a ${size.label} position that registers without moving the vault. Cost: one deposit at ${gas.perTx} gas. Time: 10 minutes.`,
       `Rebalance or top up on a fixed weekly rhythm for ${weeks} weeks: harvest, re-deposit rewards into the same vault, and keep the balance trending up rather than flat. Cost: ${gas.perTx} a week. Time: 15 minutes a week.`,
       second
         ? `Open the same strategy on ${second}, where ${p.name} also runs, at half the main position: multi-chain usage is the pattern curators reward when they launch. Cost: bridge fees of $5-30 plus gas. Time: 30 minutes, then 10 minutes a week.`
@@ -388,7 +398,7 @@ export function farmPlan(p: SnapshotProtocol, ageDays: number): FarmPlan {
     );
   } else {
     steps.push(
-      `Use ${p.name}'s core product on ${chain} with ${usd(size.lo)}-${usd(size.hi)} committed, at the size its ${usd(p.tvl_usd)} TVL makes meaningful: real usage at a real size is the whole strategy for a ${size.label} protocol. Cost: product fees as published plus ${gas.perTx} a transaction. Time: 20 minutes to set up.`,
+      `Use ${p.name}'s core product on ${chain} with ${usd(size.lo)}-${usd(size.hi)} committed, at the size its ${usdShort(p.tvl_usd)} TVL makes meaningful: real usage at a real size is the whole strategy for a ${size.label} protocol. Cost: product fees as published plus ${gas.perTx} a transaction. Time: 20 minutes to set up.`,
       `Return on a weekly rhythm for ${weeks} weeks and repeat the core action, varying amounts and times like a person rather than a script; regularity across weeks is what separates users from one-off hunters. Cost: ${gas.perTx} a week. Time: 15 minutes a week.`,
       second
         ? `Repeat the pattern on ${second}, where ${p.name} also operates, at half size: cross-chain users are consistently over-represented in launch allocations. Cost: bridge fees of $5-30. Time: 30 minutes.`
@@ -455,6 +465,7 @@ export interface Radar {
   watchlist_size: number;
   global_peers: number;
   global_median: number;
+  ratio_cap: number;
   rows: RadarRow[];
   live: LiveRow[];
 }
@@ -516,6 +527,7 @@ export function buildRadar(snapshot: Snapshot): { board: RadarRow[]; radar: Rada
     watchlist_size: snapshot.watchlist.length,
     global_peers: ctx.global.peers,
     global_median: ctx.global.median,
+    ratio_cap: ctx.ratioCap,
     rows,
     live,
   };

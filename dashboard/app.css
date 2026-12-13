@@ -81,7 +81,7 @@ td.proto b { font-size: 13.5px; }
 td.proto .slug { display: block; color: var(--faint); font-family: var(--mono); font-size: 11px; }
 .badge { display: inline-block; font-size: 9.5px; letter-spacing: 0.07em; text-transform: uppercase; color: #06130b; background: var(--accent); border-radius: 3px; padding: 1px 5px; margin-left: 7px; vertical-align: 2px; font-weight: 700; }
 .cat { color: var(--muted); font-size: 12.5px; }
-.chains { color: var(--faint); font-size: 11.5px; font-family: var(--mono); }
+.chains { color: var(--faint); font-size: 11.5px; font-family: var(--mono); max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pos { color: var(--up); } .neg { color: var(--down); }
 td.value { font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 13.5px; }
 .range { display: flex; align-items: center; gap: 7px; justify-content: flex-end; font-family: var(--mono); font-size: 11px; color: var(--muted); }
@@ -116,6 +116,7 @@ ol.plan li { margin-bottom: 8px; font-size: 12.8px; color: var(--text); }
 /* Live set + footer */
 section.live { margin-top: 26px; }
 section.live h3, section.about h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.live-note { color: var(--muted); font-size: 12.5px; max-width: 980px; margin: 8px 0 10px; }
 table.live { width: 100%; border-collapse: collapse; }
 table.live td, table.live th { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 table.live td.l, table.live th.l { text-align: left; }

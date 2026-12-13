@@ -12,13 +12,14 @@
   var app = document.getElementById('board');
   var params = new URLSearchParams(location.search);
 
+  var SORTABLE = ['rank', 'proto', 'cat', 'chains', 'tvl', 'growth', 'age', 'implied', 'range', 'farm'];
   var state = {
     q: params.get('q') || '',
     category: params.get('category') || 'all',
     chain: params.get('chain') || 'all',
     watchlistOnly: params.get('watchlist') === '1',
-    sort: 'implied',
-    dir: -1,
+    sort: SORTABLE.indexOf(params.get('sort')) >= 0 ? params.get('sort') : 'implied',
+    dir: params.get('dir') === '1' ? 1 : -1,
     shown: params.get('view') === 'detail' ? 4000 : 60,
     selected: null,
   };
@@ -105,10 +106,10 @@
     return el('div', { class: 'step' }, el('h3', { text: title }), p);
   }
   var method = el('div', { class: 'method' },
-    step('1 · Peers set the price', 'The snapshot\u2019s <b>' + DATA.global_peers + ' launched protocols</b> are the market\u2019s own evidence: each was worth a multiple of the TVL behind it (median <b>' + fmtRatio(DATA.global_median) + '</b>).'),
+    step('1 · Peers set the price', 'The snapshot\u2019s <b>' + DATA.global_peers + ' launched protocols</b> with a $5M+ market cap are the market\u2019s own evidence: each was worth a multiple of the TVL behind it (median <b>' + fmtRatio(DATA.global_median) + '</b>).'),
     step('2 · Category multiple', 'A category\u2019s multiple is its peers\u2019 <b>median</b> ratio, <b>shrunk toward the market median</b> by peer count (K = 8), with ratios capped at the peer set\u2019s 90th percentile: thin categories borrow the market\u2019s answer, deep ones stand on their own.'),
     step('3 · The record adjusts', '<b>Growth</b>: 7-day TVL change, clamped to -40%/+80% and damped x0.30 — a signal, not a verdict. <b>Maturity</b>: 0.70-1.00 over three years listed with no token.'),
-    step('4 · Rank and range', 'Rows rank by implied value alone. The range re-prices each protocol at its peer group\u2019s <b>lower and upper quartiles</b> — the spread of what comparable launches were actually worth.'));
+    step('4 · Rank and range', 'Rows rank by implied value alone. The range re-prices each protocol at its peer group\u2019s <b>lower and upper quartiles</b> (the whole market\u2019s, where the peer group is thin) — the spread of what comparable launches were actually worth.'));
   var formula = el('div', { class: 'formula', text: 'implied value  =  TVL  x  category multiple (shrunk peer median)  x  growth factor  x  maturity factor' });
 
   // ---------- controls ----------
@@ -153,12 +154,23 @@
       return true;
     });
     var key = {
+      rank: function (r) { return r.rank; },
+      proto: function (r) { return r.name.toLowerCase(); },
+      cat: function (r) { return (r.category || '').toLowerCase(); },
+      chains: function (r) { return r.chains.length; },
       implied: function (r) { return r.valuation.implied_value_usd; },
       tvl: function (r) { return r.tvl_usd; },
       growth: function (r) { return r.change_7d === null ? -1e9 : r.change_7d; },
       age: function (r) { return r.valuation.age_days; },
+      range: function (r) { return r.valuation.range_high_usd - r.valuation.range_low_usd; },
+      farm: function (r) { return parseFloat(r.farm_total_cost.replace(/[$,]/g, '')) || 0; },
     }[state.sort];
-    rows.sort(function (a, b) { return (key(a) - key(b)) * state.dir || a.rank - b.rank; });
+    rows.sort(function (a, b) {
+      var ka = key(a);
+      var kb = key(b);
+      var cmp = ka < kb ? -1 : ka > kb ? 1 : 0;
+      return cmp * state.dir || a.rank - b.rank;
+    });
     return rows;
   }
 
@@ -182,7 +194,8 @@
     var head = [['rank', '#', 'l'], ['proto', 'Protocol', 'l'], ['cat', 'Category', 'l'], ['chains', 'Chains', 'l'],
       ['tvl', 'TVL', ''], ['growth', '7d', ''], ['age', 'Age', ''], ['implied', 'Implied value', ''], ['range', 'Peer range', ''], ['farm', 'Farm budget', '']]
       .map(function (c) {
-        var th = el('th', { class: (c[2] + (state.sort === c[0] ? ' sorted' : '')).trim(), text: c[1] });
+        var arrow = state.sort === c[0] ? (state.dir < 0 ? ' \u25BC' : ' \u25B2') : '';
+        var th = el('th', { class: (c[2] + (state.sort === c[0] ? ' sorted' : '')).trim(), title: 'Sort by ' + c[1].toLowerCase(), text: c[1] + arrow });
         th.addEventListener('click', function () {
           if (state.sort === c[0]) state.dir = -state.dir;
           else { state.sort = c[0]; state.dir = -1; }
@@ -198,7 +211,7 @@
         el('td', { class: 'rank', text: String(r.rank) }),
         name,
         el('td', { class: 'cat l', text: r.category || 'Uncategorised' }),
-        el('td', { class: 'chains l', text: r.chains.slice(0, 3).join(', ') + (r.chains.length > 3 ? ' +' + (r.chains.length - 3) : '') }),
+        el('td', { class: 'chains l', text: r.chains.slice(0, 2).join(', ') + (r.chains.length > 2 ? ' +' + (r.chains.length - 2) : '') }),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + (r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg'), text: fmtPct(r.change_7d) }),
         el('td', { class: 'num', text: fmtAge(r.valuation.age_days, r.valuation.age_known) }),
@@ -237,13 +250,17 @@
       fact('Listed on DefiLlama', r.listed_at || 'not reported'),
       fact('Age with no token', fmtAge(v.age_days, v.age_known) + (v.age_known ? '' : ' (board median, none reported)')),
       fact('Watchlist', r.watchlist ? 'Yes — above the $50M floor' : 'No — below the floor, found by the radar'));
+    var peerNote = v.peers + ' launched ' + (r.category || 'market') + (v.peers === 1 ? ' peer' : ' peers') +
+      ', median ' + fmtRatio(v.peer_median) + ', shrunk to the market' +
+      (v.peers < 4 ? ' — thin evidence, so the multiple is mostly the market\u2019s answer' : '');
     var water = el('div', { class: 'waterfall' },
       wrow('TVL', fmtUsd(r.tvl_usd), ''),
-      wrow('x category multiple', fmtRatio(v.multiple), v.peers + ' launched ' + (r.category || 'market') + ' peers, median ' + fmtRatio(v.peer_median) + ', shrunk to the market'),
+      wrow('x category multiple', fmtRatio(v.multiple), peerNote),
       wrow('x growth factor', v.growth_factor.toFixed(3), '7d change ' + fmtPct(v.growth_pct) + ', damped'),
       wrow('x maturity factor', v.maturity_factor.toFixed(3), fmtAge(v.age_days, v.age_known) + ' with no token'),
       el('div', { class: 'row total' }, el('span', { text: 'Implied launch value' }), el('span', { text: fmtUsd(v.implied_value_usd) })),
-      wrow('Peer range', fmtUsd(v.range_low_usd) + ' – ' + fmtUsd(v.range_high_usd), 'at the peer quartiles'));
+      wrow('Peer range', fmtUsd(v.range_low_usd) + ' – ' + fmtUsd(v.range_high_usd),
+        v.peers >= 4 ? 'at the peer quartiles' : 'at the market quartiles — thin peer group'));
     var left = el('div', { class: 'col' }, el('h4', { text: 'The record' }), facts,
       el('h4', { text: 'How the value is built' }), water,
       el('p', { class: 'check', text: check ? '✓ This page re-derived the value from the row\u2019s figures and it matches board.json.' : '✗ Page recomputation differs from board.json.' }));
@@ -270,6 +287,7 @@
     });
     return el('section', { class: 'live' },
       el('h3', { text: 'Already launched — the comparison set, never ranked with the board' }),
+      el('p', { class: 'live-note', text: 'The 24 largest launched protocols by market cap, ratios shown raw. In the model every ratio is capped at ' + fmtRatio(DATA.ratio_cap) + ' (the peer set\u2019s 90th percentile) before medians are taken, so a 400x print — a thin float over collapsed TVL — cannot price the board.' }),
       el('table', { class: 'live' },
         el('thead', null, el('tr', null,
           el('th', { class: 'l', text: 'Protocol' }), el('th', { class: 'l', text: 'Category' }),
